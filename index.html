@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robot Escape Room 3D</title>
+  <!-- CheerpJ: runs the Java game inside the browser (free for educational / personal use) -->
+  <script src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
+  <style>
+    html, body { margin: 0; background: #12121a; color: #e8e8f0; font-family: "Courier New", monospace; }
+    header { text-align: center; padding: 18px 10px 6px; }
+    h1 { margin: 0; color: #ffc83c; letter-spacing: 2px; }
+    .tag { color: #9a9ab0; margin-top: 6px; }
+    #wrap { display: flex; justify-content: center; padding: 10px; }
+    #container { width: 1000px; height: 720px; position: relative; background: #000; border: 3px solid #ffc83c; border-radius: 8px; overflow: hidden; }
+    #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+               background: #12121a; z-index: 5; font-size: 18px; text-align: center; }
+    #loading small { color: #9a9ab0; margin-top: 10px; }
+    .controls { max-width: 1000px; margin: 6px auto 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 10px; }
+    .card { background: #1d1d28; border-radius: 8px; padding: 12px 16px; }
+    .card h3 { margin: 0 0 6px; }
+    .p1 h3 { color: #eb4b4b; } .p2 h3 { color: #4691f5; }
+    .note { max-width: 1000px; margin: 0 auto 30px; padding: 0 10px; color: #9a9ab0; font-size: 13px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ROBOT ESCAPE ROOM 3D</h1>
+    <div class="tag">Two robots. Three rooms. Escape the factory before midnight.</div>
+  </header>
+
+  <div id="wrap">
+    <div id="container">
+      <div id="loading">
+        Loading the game...
+        <small>The first load can take 10-30 seconds. Then click on the game so it can hear your keyboard.</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="card p1">
+      <h3>Player 1 (left screen)</h3>
+      W / S = drive forward / back<br>A / D = turn<br>E = pull lever
+    </div>
+    <div class="card p2">
+      <h3>Player 2 (right screen)</h3>
+      UP / DOWN = drive forward / back<br>LEFT / RIGHT = turn<br>ENTER = pull lever
+    </div>
+  </div>
+  <div class="note">
+    ENTER moves through menus &middot; M = mute &middot; Click inside the game window before playing.<br>
+    Made in Java (Swing) for an EECS class project &middot; Runs in the browser with CheerpJ.
+  </div>
+
+  <script type="module">
+    await cheerpjInit();
+    cheerpjCreateDisplay(1000, 720, document.getElementById("container"));
+    document.getElementById("loading").remove();
+    // "/app/" = the root of this website. On GitHub Pages the game lives in a sub-folder
+    // (yourname.github.io/REPO-NAME/), so we add this page's folder to the path.
+    const folder = location.pathname.replace(/[^/]*$/, "");
+    await cheerpjRunJar("/app" + folder + "RobotEscape.jar");
+  </script>
+</body>
+</html>
