@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robot Escape Room</title>
+  <!-- CheerpJ runs the Java game inside the browser (free for educational / personal use) -->
+  <script src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
+  <style>
+    html, body { margin: 0; background: #12121a; color: #e8e8f0; font-family: "Courier New", monospace; }
+    header { text-align: center; padding: 18px 10px 6px; }
+    h1 { margin: 0; color: #ffc83c; letter-spacing: 2px; }
+    .tag { color: #9a9ab0; margin-top: 6px; }
+    #wrap { display: flex; justify-content: center; padding: 10px; }
+    #container { width: 1000px; height: 720px; position: relative; background: #000;
+                 border: 3px solid #ffc83c; border-radius: 8px; overflow: hidden; }
+
+    /* ---------- our own loading screen, drawn on top while the game boots ---------- */
+    #boot { position: absolute; inset: 0; z-index: 2147483647; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; text-align: center;
+            background: repeating-linear-gradient(135deg, #191920 0 40px, #1d1d26 40px 80px); }
+    #boot h2 { color: #ffc83c; font-size: 44px; margin: 0 0 6px; letter-spacing: 3px; }
+    #boot .sub { color: #ff5a5a; margin-bottom: 34px; }
+    .robots { display: flex; gap: 40px; margin-bottom: 34px; }
+    .bot { position: relative; width: 70px; height: 90px; animation: bob 0.9s ease-in-out infinite; }
+    .bot:nth-child(2) { animation-delay: 0.45s; }
+    .bot .head { position: absolute; left: 12px; top: 14px; width: 46px; height: 30px; border-radius: 6px; }
+    .bot .body { position: absolute; left: 6px; top: 46px; width: 58px; height: 40px; border-radius: 8px; }
+    .bot .eye { position: absolute; top: 9px; width: 8px; height: 10px; background: #fff; animation: blink 3.2s infinite; }
+    .bot .eye.l { left: 10px; } .bot .eye.r { right: 10px; }
+    .bot .ant { position: absolute; left: 34px; top: 0; width: 3px; height: 14px; background: #bbb; }
+    .bot .led { position: absolute; left: 30px; top: -8px; width: 11px; height: 11px; background: #3cff5a;
+                box-shadow: 0 0 10px #3cff5a; animation: led 1s steps(2) infinite; }
+    .red .head { background: #ff7a7a; } .red .body { background: #eb4b4b; }
+    .blue .head { background: #7ab4ff; } .blue .body { background: #4691f5; }
+    .bar { width: 420px; height: 18px; border: 2px solid #ffc83c; border-radius: 4px; overflow: hidden; background: #0c0c12; }
+    .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #3cff5a, #ffc83c); transition: width 0.5s; }
+    #status { margin-top: 14px; color: #c8c8d8; min-height: 22px; }
+    #play { margin-top: 22px; padding: 14px 40px; font: bold 22px "Courier New", monospace; color: #12121a;
+            background: #3cff5a; border: none; border-radius: 8px; cursor: pointer; display: none;
+            box-shadow: 0 0 20px #3cff5a88; animation: pulse 1.2s infinite; }
+    #play:hover { background: #7dff92; }
+    @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    @keyframes blink { 0%, 94%, 100% { height: 10px; } 96% { height: 1px; } }
+    @keyframes led { 50% { background: #1a6b28; box-shadow: none; } }
+    @keyframes pulse { 50% { transform: scale(1.05); } }
+
+    .controls { max-width: 1000px; margin: 6px auto 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 10px; }
+    .card { background: #1d1d28; border-radius: 8px; padding: 12px 16px; }
+    .card h3 { margin: 0 0 6px; }
+    .p1 h3 { color: #eb4b4b; } .p2 h3 { color: #4691f5; }
+    .note { max-width: 1000px; margin: 0 auto 30px; padding: 0 10px; color: #9a9ab0; font-size: 13px; text-align: center; }
+    .howto { max-width: 1000px; margin: 10px auto 20px; padding: 0 10px; }
+    .howto h2 { color: #ffc83c; margin: 10px 0 6px; }
+    .lead { color: #c8c8d8; margin: 0 0 14px; }
+    .r { color: #eb4b4b; } .b { color: #4691f5; } .red { color: #ff5a5a; } .grn { color: #3cff5a; }
+    .k { display: inline-block; min-width: 18px; padding: 1px 6px; margin: 2px 1px; border: 1px solid #555; border-bottom-width: 3px;
+         border-radius: 4px; background: #26263a; text-align: center; font-weight: bold; }
+    .steps { line-height: 1.9; padding-left: 22px; }
+    .rooms { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-top: 10px; }
+    .rooms h3 { color: #ffc83c; }
+    .small { color: #9a9ab0; font-size: 13px; text-align: center; margin-top: 14px; }
+    .controls { margin: 6px 0 14px; padding: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ROBOT ESCAPE ROOM</h1>
+    <div class="tag">Two robots. Three rooms. Escape the factory before midnight.</div>
+  </header>
+
+  <div id="wrap">
+    <div id="container">
+      <div id="boot">
+        <h2>ROBOT ESCAPE ROOM</h2>
+        <div class="sub">11:52 PM &middot; scrapping scheduled for midnight</div>
+        <div class="robots">
+          <div class="bot red"><div class="led"></div><div class="ant"></div>
+            <div class="head"><div class="eye l"></div><div class="eye r"></div></div><div class="body"></div></div>
+          <div class="bot blue"><div class="led"></div><div class="ant"></div>
+            <div class="head"><div class="eye l"></div><div class="eye r"></div></div><div class="body"></div></div>
+        </div>
+        <div class="bar"><div class="fill" id="fill"></div></div>
+        <div id="status">Powering up robots...</div>
+        <button id="play">&#9654; CLICK TO PLAY</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="howto">
+    <h2>How to play</h2>
+    <p class="lead">2 players, 1 keyboard. The screen is split: <b class="r">Player 1 = left half</b>, <b class="b">Player 2 = right half</b>.
+       Escape 3 rooms and type the exit code before the clock hits midnight.</p>
+
+    <div class="controls">
+      <div class="card p1"><h3>Player 1 (left screen)</h3>
+        <span class="k">W</span>/<span class="k">S</span> drive forward / back<br>
+        <span class="k">A</span>/<span class="k">D</span> turn<br>
+        <span class="k">E</span> pull a lever</div>
+      <div class="card p2"><h3>Player 2 (right screen)</h3>
+        <span class="k">&uarr;</span>/<span class="k">&darr;</span> drive forward / back<br>
+        <span class="k">&larr;</span>/<span class="k">&rarr;</span> turn<br>
+        <span class="k">ENTER</span> pull a lever</div>
+    </div>
+
+    <ol class="steps">
+      <li><b>Click PLAY</b>, then <b>click inside the game once</b> so it can hear your keyboard.</li>
+      <li>Press <span class="k">ENTER</span> through the story. Pick robots: <b>left/right</b> = robot, <b>up/down</b> = name, <b>ENTER</b> = confirm.</li>
+      <li>Each room has a <b class="red">red</b> locked door. Solve the room and it turns <b class="grn">green</b>. Drive <b>both</b> robots into it.</li>
+      <li>Each room gives you <b>1 digit</b> of the exit code. After 3 rooms, type the code with the number keys and press <span class="k">ENTER</span>.</li>
+    </ol>
+
+    <div class="rooms">
+      <div class="card"><h3>1. Glitching Grid</h3>Survive <b>5 rounds</b>. Your banner says <b>GO TO: [COLOR]</b>. Get on that color before the timer hits 0 (10 s, then 1 s shorter each round). Partner's color = -1 s. Miss = restart the room.</div>
+      <div class="card"><h3>2. Lever Maze</h3>Find clue terminals (only the robot standing there can read it, so say it out loud!). Pull the 4 shape levers in the order the clues give.</div>
+      <div class="card"><h3>3. Laser Hall</h3>Get both robots to the green SAFE ZONE. Blinking lasers flicker before they turn on. Each hit = +25% suspicion; 100% = caught.</div>
+    </div>
+    <p class="small">ENTER moves through menus &middot; M = mute &middot; Lose a room and you only restart that room &middot; Game over at 12:00 AM.</p>
+  </section>
+
+  <div class="note">
+    Runs in the browser with
+    <a href="https://cheerpj.com" style="color:#9a9ab0">CheerpJ</a>.
+  </div>
+
+  <script type="module">
+    const fill = document.getElementById("fill");
+    const status = document.getElementById("status");
+    const play = document.getElementById("play");
+    const boot = document.getElementById("boot");
+
+    // fun status messages while things load (the bar creeps forward, then jumps to done)
+    const messages = ["Powering up robots...", "Calibrating servos...", "Scrambling the color grid...",
+                      "Building a random maze...", "Charging the lasers...", "Setting the clock to 11:52 PM..."];
+    let step = 0, progress = 0;
+    const ticker = setInterval(() => {
+      step = (step + 1) % messages.length;
+      progress = Math.min(90, progress + 6 + Math.random() * 8);
+      status.textContent = messages[step];
+      fill.style.width = progress + "%";
+    }, 900);
+
+    // 1. wait until CheerpJ has loaded (just in case), then start the game BEHIND our loading screen
+    while (typeof cheerpjInit === "undefined") {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    await cheerpjInit();
+    const display = cheerpjCreateDisplay(1000, 720, document.getElementById("container"));
+    // "/app/" = the root of this website. On GitHub Pages the game lives in a sub-folder
+    // (yourname.github.io/REPO-NAME/), so we add this page's folder to the path.
+    const folder = location.pathname.replace(/[^/]*$/, "");
+    cheerpjRunJar("/app" + folder + "RobotEscape.jar");
+
+    // 2. give the game a few seconds to open its window, then show the PLAY button
+    setTimeout(() => {
+      clearInterval(ticker);
+      fill.style.width = "100%";
+      status.textContent = "Robots ready.";
+      play.style.display = "inline-block";
+    }, 6000);
+
+    // 3. clicking PLAY removes our screen and clicks into the game so it gets keyboard input
+    play.addEventListener("click", () => {
+      boot.remove();
+      const target = display || document.getElementById("container");
+      target.setAttribute("tabindex", "0");
+      target.focus();
+    });
+  </script>
+</body>
+</html>

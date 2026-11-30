@@ -4,36 +4,40 @@ import java.awt.*;
  * ROOM 1 - The Glitching Color Grid
  *
  * Rules:
- *  - Each player has a TARGET COLOR, shown in a big banner on their screen.
- *  - Stepping on your target color charges the door (+8%).
- *  - Stepping on your PARTNER'S target color drains it (-10%).
- *  - The other 2 colors are decoys (-3%).
- *  - Every 10 seconds both target colors CHANGE (with a 3-2-1 warning).
- *  - The floor scrambles faster as the charge goes up.
- *  - Every 5 correct steps, gravity flips (the screen turns upside down).
- *  - Reach 100% charge to unlock the door.
+ *  - The room has 5 ROUNDS.
+ *  - Each round, every player gets a TARGET COLOR (shown in a big banner on their screen)
+ *    and a brand-new random grid.
+ *  - Both players must be standing on their target color before the round timer runs out.
+ *  - Round timer: 10 seconds, then 1 second less every round (10, 9, 8, 7, 6).
+ *  - If both players make it early, the next round starts right away.
+ *  - If anyone is NOT on their color when time runs out, the room fails and restarts.
+ *  - Driving onto your PARTNER'S color costs 1 second.
+ *  - Gravity flips at the start of rounds 3 and 5 (the screen turns upside down).
+ *  - Finish all 5 rounds to unlock the door.
  */
 public class ColorGridRoom extends Room {
-    private static final int TILE = 64;          // size of one tile in pixels
-    private static final int COLS = 13;          // 13 tiles across (the rest is the door area)
-    private static final int ROWS = 9;           // 9 tiles down
-    private static final int NUM_COLORS = 4;     // red, blue, green, yellow
-    private static final double COLOR_CHANGE_TIME = 10.0; // seconds between target color changes
+    private static final int TILE = 64;           // size of one tile in pixels
+    private static final int COLS = 13;           // 13 tiles across (the rest is the door area)
+    private static final int ROWS = 9;            // 9 tiles down
+    private static final int NUM_COLORS = 4;      // red, blue, green, yellow
+    private static final int TOTAL_ROUNDS = 5;
+    private static final double FIRST_ROUND_TIME = 10.0; // seconds in round 1
+    private static final double TIME_DROP = 1.0;  // each round is this many seconds shorter
     private static final String[] COLOR_NAMES = {"RED", "BLUE", "GREEN", "YELLOW"};
 
-    private int[][] grid = new int[ROWS][COLS];  // each tile holds a color number 0-3
-    private double[][] tileFlash = new double[ROWS][COLS]; // how bright a stepped-on tile glows (1 -> 0)
+    private int[][] grid = new int[ROWS][COLS];   // each tile holds a color number 0-3
+    private double[][] tileFlash = new double[ROWS][COLS]; // glow on stepped-on tiles (1 fades to 0)
 
-    private double charge;            // shared door charge, 0 to 100
-    private double scrambleTimer;     // seconds until the floor scrambles again
-    private double colorChangeTimer;  // seconds until the target colors change
-    private int correctSteps;         // counter: correct tiles stepped on (for gravity flips)
-    private int targetP1, targetP2;   // each player's current target color (0-3)
-    private int lastTileP1, lastTileP2; // last tile each robot stood on (so standing still doesn't score)
-    private int lastWarningSecond;    // so each 3-2-1 warning beep plays only once
+    private int round;                // which round we're on (1 to 5)
+    private int roundsDone;           // counter: rounds finished
+    private double roundTime;         // total seconds this round
+    private double roundTimer;        // seconds left this round
+    private int targetP1, targetP2;   // each player's target color (0-3)
+    private int lastTileP1, lastTileP2; // last tile each robot was on (-1 = off the grid)
+    private int lastWarningSecond;    // so each countdown beep plays only once
 
     public ColorGridRoom() {
-        super(75); // 75 second room timer
+        super(90); // 90 second room timer (more than enough for 5 rounds)
     }
 
     @Override
@@ -44,12 +48,12 @@ public class ColorGridRoom extends Room {
     @Override
     public String[] getInstructions() {
         return new String[] {
-            "The factory floor is glitching! Look at the banner at the top of YOUR screen.",
-            "It tells you your TARGET COLOR. Step on that color to charge the door (+8%).",
-            "Your partner's target color DRAINS charge (-10%). The other colors: -3%.",
-            "Every 10 seconds both target colors CHANGE - watch the countdown!",
-            "Every 5 correct tiles, GRAVITY FLIPS: your screen turns upside down!",
-            "Reach 100% charge together to unlock the door. You have 75 seconds."
+            "Survive 5 ROUNDS on the glitching floor!",
+            "Each round, the banner on YOUR screen shows your color: \"GO TO: YELLOW\".",
+            "Both robots must be standing on their color before the timer hits 0.",
+            "Round 1 gives you 10 seconds. Every round gets 1 second shorter.",
+            "Miss your color = start the room over. Partner's color = -1 second.",
+            "Gravity flips in rounds 3 and 5: your screen turns upside down!"
         };
     }
 
@@ -57,35 +61,45 @@ public class ColorGridRoom extends Room {
 
     @Override
     protected void setupRoom() {
-        charge = 0;
-        correctSteps = 0;
-        tileFlash = new double[ROWS][COLS];
-        lastWarningSecond = -1;
-
-        // pick starting target colors (different from each other)
-        targetP1 = (int) (Math.random() * NUM_COLORS);
-        targetP2 = pickNewColor(-1, targetP1);
-        colorChangeTimer = COLOR_CHANGE_TIME;
-
-        scramble();
-        scrambleTimer = scrambleInterval();
-
+        round = 0;
+        roundsDone = 0;
         p1.setStart(100, 250);
         p2.setStart(100, 380);
-        lastTileP1 = tileUnder(p1);
-        lastTileP2 = tileUnder(p2);
+        startNextRound();
     }
 
-    /**
-     * Picks a random color that is NOT the old color and NOT the partner's color.
-     * Keeps trying (while loop) until it finds one that works.
-     */
-    private int pickNewColor(int oldColor, int partnerColor) {
-        int newColor = (int) (Math.random() * NUM_COLORS);
-        while (newColor == oldColor || newColor == partnerColor) {
-            newColor = (int) (Math.random() * NUM_COLORS);
+    /** Starts the next round: new colors, a new grid, and a shorter timer. */
+    private void startNextRound() {
+        round++;
+        roundTime = FIRST_ROUND_TIME - TIME_DROP * (round - 1);
+        roundTimer = roundTime;
+        lastWarningSecond = -1;
+        tileFlash = new double[ROWS][COLS];
+
+        // two different target colors
+        targetP1 = (int) (Math.random() * NUM_COLORS);
+        targetP2 = (int) (Math.random() * NUM_COLORS);
+        while (targetP2 == targetP1) {
+            targetP2 = (int) (Math.random() * NUM_COLORS);
         }
-        return newColor;
+
+        scramble();
+        // don't let a robot start the round already standing on its target
+        clearTileUnder(p1, targetP1);
+        clearTileUnder(p2, targetP2);
+        lastTileP1 = tileUnder(p1);
+        lastTileP2 = tileUnder(p2);
+
+        // gravity flips at the start of rounds 3 and 5
+        if (round == 3 || round == 5) {
+            flipGravity();
+        }
+
+        if (round > 1) {
+            Sound.play(Sound.SELECT);
+            flash(Color.WHITE);
+            showMessage("ROUND " + round + " of " + TOTAL_ROUNDS + "! New colors - check your banner!");
+        }
     }
 
     /** Gives every tile a random color (nested loops over rows and columns). */
@@ -97,9 +111,17 @@ public class ColorGridRoom extends Room {
         }
     }
 
-    /** Seconds between scrambles: 1.6 at 0% charge, down to 0.7 at 100% charge. */
-    private double scrambleInterval() {
-        return 1.6 - 0.9 * (charge / 100.0);
+    /** If the robot is standing on its target color, recolor that tile to a different color. */
+    private void clearTileUnder(Robot r, int target) {
+        int tile = tileUnder(r);
+        if (tile == -1) {
+            return;
+        }
+        int row = tile / COLS;
+        int col = tile % COLS;
+        while (grid[row][col] == target) {
+            grid[row][col] = (int) (Math.random() * NUM_COLORS);
+        }
     }
 
     /** Returns the tile number under the robot's center, or -1 if it's off the grid. */
@@ -112,119 +134,106 @@ public class ColorGridRoom extends Room {
         return row * COLS + col;
     }
 
+    /** The color under the robot, or -1 if it's off the grid. */
+    private int colorUnder(Robot r) {
+        int tile = tileUnder(r);
+        if (tile == -1) {
+            return -1;
+        }
+        return grid[tile / COLS][tile % COLS];
+    }
+
     // ===================== EVERY FRAME =====================
 
     @Override
     protected void updateRoom(Input in, double dt) {
         if (unlocked) {
-            return; // door already open: nothing left to do
+            return; // door already open
         }
 
-        // 1. scramble the floor when its timer runs out
-        scrambleTimer -= dt;
-        if (scrambleTimer <= 0) {
-            scramble();
-            scrambleTimer = scrambleInterval();
-        }
-
-        // 2. change the target colors every 10 seconds (beep on 3, 2, 1)
-        updateColorChange(dt);
-
-        // 3. fade the glow on stepped-on tiles
+        // fade the glow on stepped-on tiles
         for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) {
                 tileFlash[r][c] = Math.max(0, tileFlash[r][c] - dt * 3);
             }
         }
 
-        // 4. score each robot's step
-        lastTileP1 = checkStep(p1, targetP1, targetP2, lastTileP1);
-        lastTileP2 = checkStep(p2, targetP2, targetP1, lastTileP2);
+        // check each robot's steps (partner's color costs 1 second)
+        lastTileP1 = checkStep(p1, targetP2, lastTileP1);
+        lastTileP2 = checkStep(p2, targetP1, lastTileP2);
 
-        // 5. unlock at full charge
-        if (charge >= 100) {
-            charge = 100;
-            unlock();
+        boolean p1Ready = colorUnder(p1) == targetP1;
+        boolean p2Ready = colorUnder(p2) == targetP2;
+
+        if (p1Ready && p2Ready) {
+            finishRound();                       // both made it: next round right away
+        } else {
+            roundTimer -= dt;
+            playCountdownBeeps();
+            if (roundTimer <= 0) {
+                roundTimer = 0;
+                missedRound(p1Ready, p2Ready);   // time's up and someone missed
+            }
         }
     }
 
-    /** Counts down to the next color change, warns at 3-2-1, then picks new target colors. */
-    private void updateColorChange(double dt) {
-        colorChangeTimer -= dt;
-        int secondsLeft = (int) Math.ceil(colorChangeTimer);
-
-        if (secondsLeft <= 3 && secondsLeft > 0 && secondsLeft != lastWarningSecond) {
-            Sound.play(Sound.BEEP);
-            lastWarningSecond = secondsLeft;
-        }
-
-        if (colorChangeTimer <= 0) {
-            int oldP1 = targetP1;
-            targetP1 = pickNewColor(oldP1, targetP2);
-            targetP2 = pickNewColor(targetP2, targetP1);
-            colorChangeTimer = COLOR_CHANGE_TIME;
-            lastWarningSecond = -1;
-            Sound.play(Sound.SELECT);
-            flash(Color.WHITE);
-            showMessage("COLORS CHANGED! Check your banner!");
-        }
-    }
-
-    /**
-     * Scores a robot only when it steps onto a NEW tile.
-     * Returns the tile it's on now (which becomes its "last tile").
-     */
-    private int checkStep(Robot me, int myTarget, int partnerTarget, int lastTile) {
+    /** Called when a robot moves onto a new tile. Returns the tile it's on now. */
+    private int checkStep(Robot me, int partnerTarget, int lastTile) {
         int tile = tileUnder(me);
         if (tile == -1 || tile == lastTile) {
             return tile; // off the grid, or still on the same tile
         }
-
         int row = tile / COLS;
         int col = tile % COLS;
-        int color = grid[row][col];
-        double tileX = col * TILE + TILE / 2.0;
-        double tileZ = TOP + row * TILE + TILE / 2.0;
         tileFlash[row][col] = 1;
 
-        if (color == myTarget) {
-            // correct color
-            charge += 8;
-            correctSteps++;
-            playRisingBlip();
-            popup("+8", tileX, tileZ, new Color(120, 255, 140));
-            burst(tileX, 2, tileZ, Robot.MODEL_COLORS[myTarget], 10, 90);
-            if (correctSteps % 5 == 0) {
-                flipGravity();
-            }
-        } else if (color == partnerTarget) {
-            // partner's color: big penalty
-            charge -= 10;
+        if (grid[row][col] == partnerTarget) {
+            roundTimer -= 1; // stepping on your partner's color costs 1 second
             Sound.play(Sound.BUZZ);
-            popup("-10", tileX, tileZ, new Color(255, 80, 80));
-            shake(6);
-            flash(new Color(255, 40, 40));
-            showMessage(me.getName() + " stepped on " + COLOR_NAMES[partnerTarget] + " - that's the partner's color! -10%");
-        } else {
-            // decoy color: small penalty
-            charge -= 3;
-            Sound.play(Sound.SOFT_BLIP);
-            popup("-3", tileX, tileZ, new Color(180, 180, 190));
-        }
-
-        if (charge < 0) {
-            charge = 0; // never below 0
+            shake(4);
+            popup("-1s", col * TILE + TILE / 2.0, TOP + row * TILE + TILE / 2.0, new Color(255, 80, 80));
         }
         return tile;
     }
 
-    /** The blip gets higher as the charge goes up. */
-    private void playRisingBlip() {
-        int pitch = (int) (charge / 100 * Sound.RISING_BLIPS.length);
-        if (pitch > Sound.RISING_BLIPS.length - 1) {
-            pitch = Sound.RISING_BLIPS.length - 1;
+    /** Beeps on 3, 2, 1. */
+    private void playCountdownBeeps() {
+        int secondsLeft = (int) Math.ceil(roundTimer);
+        if (secondsLeft <= 3 && secondsLeft > 0 && secondsLeft != lastWarningSecond) {
+            Sound.play(Sound.BEEP);
+            lastWarningSecond = secondsLeft;
         }
-        Sound.play(Sound.RISING_BLIPS[pitch]);
+    }
+
+    /** Both robots are on their colors: count the round, then start the next one or unlock. */
+    private void finishRound() {
+        roundsDone++;
+        Sound.play(Sound.RISING_BLIPS[roundsDone * 2]);
+        burst(p1.getCenterX(), 10, p1.getCenterY(), Robot.MODEL_COLORS[targetP1], 15, 100);
+        burst(p2.getCenterX(), 10, p2.getCenterY(), Robot.MODEL_COLORS[targetP2], 15, 100);
+
+        if (roundsDone == TOTAL_ROUNDS) {
+            if (p1.isFlipped()) {     // put gravity back to normal for the walk to the door
+                p1.toggleFlipped();
+                p2.toggleFlipped();
+            }
+            unlock();
+        } else {
+            startNextRound();
+        }
+    }
+
+    /** Time ran out: says who missed, then the room fails (and restarts). */
+    private void missedRound(boolean p1Ready, boolean p2Ready) {
+        String who;
+        if (!p1Ready && !p2Ready) {
+            who = "Neither robot";
+        } else if (!p1Ready) {
+            who = p1.getName();
+        } else {
+            who = p2.getName();
+        }
+        fail(who + " didn't reach their color in round " + round + "!");
     }
 
     /** Flips gravity for BOTH robots (their screens turn upside down). */
@@ -235,7 +244,7 @@ public class ColorGridRoom extends Room {
         shake(8);
         flash(Color.MAGENTA);
         if (p1.isFlipped()) {
-            showMessage("GRAVITY FLIP! Left and right are reversed!");
+            showMessage("GRAVITY FLIP! Your screen is upside down!");
         } else {
             showMessage("GRAVITY FLIP! Back to normal!");
         }
@@ -252,7 +261,7 @@ public class ColorGridRoom extends Room {
                 if (unlocked) {
                     tileColor = tileColor.darker().darker(); // floor powers down once solved
                 } else if (tileFlash[r][c] > 0) {
-                    tileColor = blend(tileColor, Color.WHITE, tileFlash[r][c] * 0.7); // glow when stepped on
+                    tileColor = blend(tileColor, Color.WHITE, tileFlash[r][c] * 0.7);
                 }
                 s.addFloorRect(c * TILE + 3, TOP + r * TILE + 3, TILE - 6, TILE - 6, 0.5, tileColor);
             }
@@ -277,7 +286,7 @@ public class ColorGridRoom extends Room {
 
     /**
      * The big banner at the top of each player's screen:
-     * "STEP ON: BLUE" with a color swatch, plus a bar counting down to the next change.
+     * "GO TO: YELLOW", the seconds left, and a shrinking bar. Shows "ON IT!" once you're there.
      */
     @Override
     protected void drawOverlay(Graphics2D g, Scene s, Robot viewer) {
@@ -293,39 +302,46 @@ public class ColorGridRoom extends Room {
             myTarget = targetP2;
             left = WIDTH / 2;
         }
+        boolean onIt = colorUnder(viewer) == myTarget;
         Color c = Robot.MODEL_COLORS[myTarget];
-        int x = left + 110, y = TOP + 8, w = 260, h = 58;
+        int x = left + 100, y = TOP + 8, w = 280, h = 62;
 
-        // banner box with a thick border in the target color
-        g.setColor(new Color(0, 0, 0, 200));
+        g.setColor(new Color(0, 0, 0, 205));
         g.fillRoundRect(x, y, w, h, 14, 14);
         g.setStroke(new BasicStroke(4));
         g.setColor(c);
         g.drawRoundRect(x, y, w, h, 14, 14);
         g.setStroke(new BasicStroke(1));
 
-        // color swatch + words
-        g.fillRoundRect(x + 12, y + 10, 38, 38, 8, 8);
-        g.setFont(new Font("Monospaced", Font.BOLD, 13));
+        // color swatch + "GO TO: YELLOW"
+        g.fillRoundRect(x + 12, y + 12, 38, 38, 8, 8);
+        g.setFont(new Font("Monospaced", Font.BOLD, 12));
         g.setColor(Color.WHITE);
-        g.drawString("STEP ON:", x + 62, y + 22);
+        g.drawString("ROUND " + round + "/" + TOTAL_ROUNDS + "  GO TO:", x + 60, y + 22);
         g.setFont(new Font("Monospaced", Font.BOLD, 24));
         g.setColor(c);
-        g.drawString(COLOR_NAMES[myTarget], x + 62, y + 46);
+        g.drawString(COLOR_NAMES[myTarget], x + 60, y + 48);
 
-        // countdown bar until the colors change (flashes in the last 3 seconds)
-        double fraction = colorChangeTimer / COLOR_CHANGE_TIME;
-        boolean warning = colorChangeTimer < 3;
-        g.setColor(new Color(60, 60, 70));
-        g.fillRect(x + 12, y + h - 6, w - 24, 4);
-        if (warning) {
-            g.setColor(Color.WHITE);
-            g.setFont(new Font("Monospaced", Font.BOLD, 12));
-            g.drawString("CHANGING IN " + (int) Math.ceil(colorChangeTimer) + "...", x + 150, y + 22);
+        // seconds left (or "ON IT!")
+        if (onIt) {
+            g.setColor(new Color(60, 255, 90));
+            g.setFont(new Font("Monospaced", Font.BOLD, 15));
+            g.drawString("ON IT!", x + 205, y + 40);
         } else {
-            g.setColor(c);
+            if (roundTimer < 3) {
+                g.setColor(new Color(255, 80, 80));
+            } else {
+                g.setColor(Color.WHITE);
+            }
+            g.setFont(new Font("Monospaced", Font.BOLD, 26));
+            g.drawString(String.format("%.1f", roundTimer), x + 200, y + 44);
         }
-        g.fillRect(x + 12, y + h - 6, (int) ((w - 24) * fraction), 4);
+
+        // shrinking time bar
+        g.setColor(new Color(60, 60, 70));
+        g.fillRect(x + 12, y + h - 7, w - 24, 4);
+        g.setColor(c);
+        g.fillRect(x + 12, y + h - 7, (int) ((w - 24) * (roundTimer / roundTime)), 4);
     }
 
     /** Mixes color a toward color b by amount t (0 = all a, 1 = all b). */
@@ -336,8 +352,9 @@ public class ColorGridRoom extends Room {
         return new Color(red, green, blue);
     }
 
+    /** The HUD shows "ROUNDS" with a bar that fills one fifth per round. */
     @Override
     public void drawHud(Graphics2D g, int x, int y) {
-        drawBar(g, x, y, "DOOR CHARGE", charge, new Color(60, 255, 90));
+        drawBar(g, x, y, "ROUNDS " + roundsDone + "/" + TOTAL_ROUNDS, roundsDone * 100.0 / TOTAL_ROUNDS, new Color(60, 255, 90));
     }
 }
