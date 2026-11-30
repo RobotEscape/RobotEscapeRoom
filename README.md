@@ -1,4 +1,4 @@
-# Robot Escape Room 3D (pure Java, 2 players)
+# Robot Escape Room (pure Java, 2 players)
 
 ## Play it on a website (GitHub Pages)
 `index.html` + `RobotEscape.jar` make a web page that runs the game in the browser using CheerpJ.
