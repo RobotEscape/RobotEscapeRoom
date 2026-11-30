@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Robot Escape Room</title>
   <!-- CheerpJ runs the Java game inside the browser (free for educational / personal use) -->
-  <!-- "defer" lets our page (and loading screen) appear right away instead of waiting for CheerpJ -->
-  <script defer src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
+  <script src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
   <style>
     html, body { margin: 0; background: #12121a; color: #e8e8f0; font-family: "Courier New", monospace; }
     header { text-align: center; padding: 18px 10px 6px; }
@@ -120,7 +119,7 @@
   </section>
 
   <div class="note">
-    Made in Java (Swing) for an AP Computer Science A project &middot; Runs in the browser with
+    Runs in the browser with
     <a href="https://cheerpj.com" style="color:#9a9ab0">CheerpJ</a>.
   </div>
 
@@ -141,7 +140,10 @@
       fill.style.width = progress + "%";
     }, 900);
 
-    // 1. start the Java engine and the game BEHIND our loading screen
+    // 1. wait until CheerpJ has loaded (just in case), then start the game BEHIND our loading screen
+    while (typeof cheerpjInit === "undefined") {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     await cheerpjInit();
     const display = cheerpjCreateDisplay(1000, 720, document.getElementById("container"));
     // "/app/" = the root of this website. On GitHub Pages the game lives in a sub-folder
